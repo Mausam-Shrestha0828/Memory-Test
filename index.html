@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memory Flip: Ultimate Edition</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --secondary: #a855f7;
+            --success: #22c55e;
+            --dark-bg: #0f172a;
+            --card-back: #1e293b;
+            --text: #f8fafc;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+
+        body {
+            background: linear-gradient(135deg, var(--dark-bg) 0%, #1e1b4b 100%);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container { width: 100%; max-width: 900px; padding: 20px; text-align: center; }
+
+        /* Setup Screen */
+        .panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(12px);
+            border-radius: 24px;
+            padding: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        h1 { font-size: 3rem; margin-bottom: 0.5rem; background: linear-gradient(to right, #818cf8, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+
+        .group-label { margin: 20px 0 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: #94a3b8; }
+
+        .btn-group { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px; }
+
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+        }
+
+        button.active { background: var(--primary); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4); }
+
+        .btn-start {
+            background: linear-gradient(to right, var(--primary), var(--secondary));
+            width: 250px;
+            font-size: 1.2rem;
+            margin-top: 20px;
+        }
+
+        /* Game UI */
+        .hidden { display: none !important; }
+        
+        .game-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
+
+        .score-card { 
+            background: rgba(255, 255, 255, 0.05); 
+            padding: 15px 25px; 
+            border-radius: 15px; 
+            border: 2px solid transparent;
+            transition: 0.3s;
+        }
+
+        .score-card.active { border-color: var(--primary); background: rgba(99, 102, 241, 0.1); transform: scale(1.05); }
+
+        #thinking { color: #a5b4fc; font-style: italic; font-size: 0.9rem; display: block; height: 20px; }
+
+        /* Grid & Cards */
+        .grid { display: grid; gap: 12px; margin: 0 auto; perspective: 1000px; }
+
+        .grid-easy { grid-template-columns: repeat(4, 1fr); max-width: 450px; }
+        .grid-medium { grid-template-columns: repeat(4, 1fr); max-width: 500px; }
+        .grid-hard { grid-template-columns: repeat(6, 1fr); max-width: 700px; }
+        .grid-insane { grid-template-columns: repeat(6, 1fr); max-width: 750px; }
+
+        .card {
+            aspect-ratio: 1;
+            position: relative;
+            cursor: pointer;
+            transform-style: preserve-3d;
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .card.flipped { transform: rotateY(180deg); }
+
+        .face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            border-radius: 12px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .front { background: var(--card-back); }
+        .front::after { content: "?"; opacity: 0.2; }
+
+        .back { background: var(--primary); transform: rotateY(180deg); }
+
+        .matched .back { background: var(--success); border-color: #15803d; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="menu" class="panel">
+        <h1>Memory Flip</h1>
+        
+        <div class="group-label">Game Mode</div>
+        <div class="btn-group">
+            <button id="m-pvp" class="active" onclick="setMode('pvp')">👥 2 Players</button>
+            <button id="m-pve" onclick="setMode('pve')">🤖 vs Bot</button>
+        </div>
+
+        <div class="group-label">Difficulty</div>
+        <div class="btn-group">
+            <button class="d-btn active" onclick="setDiff('easy', this)">Easy</button>
+            <button class="d-btn" onclick="setDiff('medium', this)">Medium</button>
+            <button class="d-btn" onclick="setDiff('hard', this)">Hard</button>
+            <button class="d-btn" onclick="setDiff('insane', this)">Insane</button>
+        </div>
+
+        <button class="btn-start" onclick="startGame()">Launch Game</button>
+    </div>
+
+    <div id="game-screen" class="hidden">
+        <div class="game-header">
+            <div id="p1-ui" class="score-card active">
+                <div style="font-size: 0.8rem; opacity: 0.7;">Player 1</div>
+                <div style="font-size: 1.5rem; font-weight: bold;" id="p1-score">0</div>
+            </div>
+            
+            <div>
+                <span id="thinking" class="hidden">Bot is thinking...</span>
+                <button onclick="location.reload()" style="background: var(--danger); padding: 8px 15px; font-size: 0.8rem;">Quit</button>
+            </div>
+
+            <div id="p2-ui" class="score-card">
+                <div id="p2-label" style="font-size: 0.8rem; opacity: 0.7;">Player 2</div>
+                <div style="font-size: 1.5rem; font-weight: bold;" id="p2-score">0</div>
+            </div>
+        </div>
+
+        <div id="main-grid" class="grid"></div>
+    </div>
+</div>
+
+<script>
+    let config = { mode: 'pvp', diff: 'easy' };
+    let state = { p1: 0, p2: 0, turn: 1, flipped: [], locked: false, memory: {} };
+
+    const levels = {
+        easy: { pairs: 4, grid: 'grid-easy' },
+        medium: { pairs: 8, grid: 'grid-medium' },
+        hard: { pairs: 12, grid: 'grid-hard' },
+        insane: { pairs: 18, grid: 'grid-insane' }
+    };
+
+    const icons = ['🍎','🍌','🍇','🍓','🥑','🥨','🌮','🍦','🍕','🍔','🍟','🍭','🍄','🍉','🥝','🍒','🍩','🍣'];
+
+    function setMode(m) {
+        config.mode = m;
+        document.getElementById('m-pvp').classList.toggle('active', m === 'pvp');
+        document.getElementById('m-pve').classList.toggle('active', m === 'pve');
+        document.getElementById('p2-label').innerText = m === 'pve' ? 'Bot' : 'Player 2';
+    }
+
+    function setDiff(d, btn) {
+        config.diff = d;
+        document.querySelectorAll('.d-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    function startGame() {
+        document.getElementById('menu').classList.add('hidden');
+        document.getElementById('game-screen').classList.remove('hidden');
+        
+        const settings = levels[config.diff];
+        const deck = [...icons.slice(0, settings.pairs), ...icons.slice(0, settings.pairs)];
+        deck.sort(() => Math.random() - 0.5);
+
+        const gridEl = document.getElementById('main-grid');
+        gridEl.className = `grid ${settings.grid}`;
+        gridEl.innerHTML = '';
+
+        deck.forEach((emoji, i) => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.dataset.val = emoji;
+            card.dataset.id = i;
+            card.innerHTML = `
+                <div class="face front"></div>
+                <div class="face back">${emoji}</div>
+            `;
+            card.onclick = () => handleCardClick(card);
+            gridEl.appendChild(card);
+        });
+    }
+
+    function handleCardClick(card) {
+        if (state.locked || card.classList.contains('flipped') || card.classList.contains('matched')) return;
+
+        card.classList.add('flipped');
+        state.flipped.push(card);
+        state.memory[card.dataset.id] = card.dataset.val;
+
+        if (state.flipped.length === 2) processTurn();
+    }
+
+    function processTurn() {
+        state.locked = true;
+        const [c1, c2] = state.flipped;
+        const isMatch = c1.dataset.val === c2.dataset.val;
+
+        if (isMatch) {
+            if (state.turn === 1) state.p1++; else state.p2++;
+            updateUI();
+            
+            delete state.memory[c1.dataset.id];
+            delete state.memory[c2.dataset.id];
+
+            setTimeout(() => {
+                c1.classList.add('matched');
+                c2.classList.add('matched');
+                state.flipped = [];
+                state.locked = false;
+                if (!checkGameOver()) if (state.turn === 2 && config.mode === 'pve') botAction();
+            }, 600);
+        } else {
+            setTimeout(() => {
+                c1.classList.remove('flipped');
+                c2.classList.remove('flipped');
+                state.flipped = [];
+                state.turn = state.turn === 1 ? 2 : 1;
+                state.locked = false;
+                updateTurnUI();
+                if (state.turn === 2 && config.mode === 'pve') botAction();
+            }, 1000);
+        }
+    }
+
+    function updateUI() {
+        document.getElementById('p1-score').innerText = state.p1;
+        document.getElementById('p2-score').innerText = state.p2;
+    }
+
+    function updateTurnUI() {
+        document.getElementById('p1-ui').classList.toggle('active', state.turn === 1);
+        document.getElementById('p2-ui').classList.toggle('active', state.turn === 2);
+    }
+
+    function checkGameOver() {
+        if (state.p1 + state.p2 === levels[config.diff].pairs) {
+            setTimeout(() => {
+                const winMsg = state.p1 > state.p2 ? "P1 Wins!" : (state.p2 > state.p1 ? "P2/Bot Wins!" : "Tie!");
+                alert("Game Over! " + winMsg);
+                location.reload();
+            }, 500);
+            return true;
+        }
+        return false;
+    }
+
+    async function botAction() {
+        state.locked = true;
+        document.getElementById('thinking').classList.remove('hidden');
+        
+        await new Promise(r => setTimeout(r, 1200));
+        
+        const getUnflipped = () => Array.from(document.querySelectorAll('.card:not(.flipped):not(.matched)'));
+        let cards = getUnflipped();
+        if (cards.length === 0) return;
+
+        // Step 1: Check memory for a pair
+        let choice1Id;
+        const memArr = Object.entries(state.memory);
+        for (let i = 0; i < memArr.length; i++) {
+            for (let j = i + 1; j < memArr.length; j++) {
+                if (memArr[i][1] === memArr[j][1]) {
+                    choice1Id = memArr[i][0];
+                    break;
+                }
+            }
+        }
+
+        if (!choice1Id) choice1Id = cards[Math.floor(Math.random() * cards.length)].dataset.id;
+        
+        const card1 = document.querySelector(`[data-id="${choice1Id}"]`);
+        state.locked = false;
+        handleCardClick(card1);
+        state.locked = true;
+
+        await new Promise(r => setTimeout(r, 800));
+
+        // Step 2: Look for match for card 1
+        cards = getUnflipped();
+        let choice2Id;
+        const matchVal = card1.dataset.val;
+        const foundMatch = Object.entries(state.memory).find(([id, val]) => val === matchVal && id !== choice1Id);
+
+        if (foundMatch) {
+            choice2Id = foundMatch[0];
+        } else {
+            choice2Id = cards[Math.floor(Math.random() * cards.length)].dataset.id;
+        }
+
+        const card2 = document.querySelector(`[data-id="${choice2Id}"]`);
+        document.getElementById('thinking').classList.add('hidden');
+        state.locked = false;
+        handleCardClick(card2);
+    }
+</script>
+
+</body>
+</html>
